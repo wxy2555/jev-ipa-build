@@ -42,6 +42,7 @@ targets:
           - UIInterfaceOrientationPortrait
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: "连接你在局域网中部署的模型服务，生成聊天回复。"
         ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: App/JevJarvis.entitlements
@@ -92,13 +93,14 @@ targets:
           - group.com.jevchat.jarvis
 
   # 直播模式：ReplayKit 广播上传扩展。录屏 → 本地 OCR → 快照写 App Group。
-  # 只挂 Shared/JevLive.swift 一个共享文件，别把整条管线拖进 50MB 内存上限的进程。
+  # 仅引入识别与共享存储所需代码，避免将模型调用管线放入广播扩展。
   JevLive:
     type: app-extension
     platform: iOS
     sources:
       - path: Broadcast/Sources
       - path: Shared/JevLive.swift
+      - path: Shared/JevAppGroup.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jevchat.jarvis.live
@@ -115,6 +117,7 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).LiveBroadcastHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
     entitlements:
       path: Broadcast/JevLive.entitlements
       properties:

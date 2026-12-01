@@ -1,6 +1,6 @@
 // 直播模式 OCR 链路的独立冒烟测试：同一份 Shared/JevLive.swift，
 // 在 macOS 上用 CoreGraphics 画一张假聊天图 → LiveOCREngine.recognize → 断言解析结果。
-// 用法：cp 本文件到仓库根目录命名 main.swift，swiftc -O Shared/JevLive.swift main.swift -o /tmp/t && /tmp/t
+// 用法：bash tools/run_live_smoke.sh
 
 import Foundation
 import CoreText

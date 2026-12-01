@@ -1,0 +1,67 @@
+name: Build Jev iPhone IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build for a physical iPhone
+        run: |
+          swiftc -o "$RUNNER_TEMP/jev-app-group-check" Shared/JevAppGroup.swift tools/AppGroupCheck/main.swift
+          "$RUNNER_TEMP/jev-app-group-check"
+          xcodebuild -project JevJarvis.xcodeproj -scheme JevJarvis \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/jev-build" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package the app and both extensions
+        run: |
+          mkdir -p "$RUNNER_TEMP/jev-ipa/Payload" dist
+          app="$RUNNER_TEMP/jev-ipa/Payload/JevJarvis.app"
+          ditto "$RUNNER_TEMP/jev-build/Build/Products/Release-iphoneos/JevJarvis.app" "$app"
+          keyboard="$app/PlugIns/JevKeyboard.appex"
+          broadcast="$app/PlugIns/JevLive.appex"
+
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$keyboard/Info.plist")" = com.apple.keyboard-service
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionAttributes:RequestsOpenAccess' "$keyboard/Info.plist")" = true
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$broadcast/Info.plist")" = com.apple.broadcast-services-upload
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSExtension:RPBroadcastProcessMode' "$broadcast/Info.plist")" = RPBroadcastProcessModeSampleBuffer
+          for bundle in "$app" "$keyboard" "$broadcast"; do
+            executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Info.plist")
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$bundle/Info.plist")" = iPhoneOS
+            lipo -verify_arch arm64 "$bundle/$executable"
+          done
+
+          # Preserve the original entitlements in the IPA. iLoader re-provisions the group.
+          codesign --force --sign - --entitlements Keyboard/JevKeyboard.entitlements "$keyboard"
+          codesign --force --sign - --entitlements Broadcast/JevLive.entitlements "$broadcast"
+          codesign --force --sign - --entitlements App/JevJarvis.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/jev-ipa/Payload" dist/JevJarvis.ipa
+          unzip -tq dist/JevJarvis.ipa
+          (cd dist && shasum -a 256 JevJarvis.ipa > SHA256SUMS.txt)
+
+      - name: Upload IPA for local signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: JevJarvis-iPhone-IPA
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

@@ -8,5 +8,5 @@ cd "$(dirname "$0")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 cp tools/live_ocr_smoke.swift "$tmp/main.swift"   # 带顶层语句的文件必须叫 main.swift
-swiftc -O -o "$tmp/smoke" Shared/JevLive.swift "$tmp/main.swift"
+swiftc -O -o "$tmp/smoke" Shared/JevAppGroup.swift Shared/JevLive.swift "$tmp/main.swift"
 "$tmp/smoke"

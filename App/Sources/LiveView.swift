@@ -279,7 +279,7 @@ struct BroadcastPickerView: UIViewRepresentable {
     func makeUIView(context: Context) -> RPSystemBroadcastPickerView {
         let picker = RPSystemBroadcastPickerView(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
         picker.showsMicrophoneButton = false
-        picker.preferredExtension = "com.jevchat.jarvis.live"
+        picker.preferredExtension = Bundle.main.bundleIdentifier.map { $0 + ".live" }
         // 无障碍 + 真机 UI 自动化（XCUITest 靠这个 identifier 找它）
         picker.isAccessibilityElement = true
         picker.accessibilityIdentifier = "broadcastPicker"

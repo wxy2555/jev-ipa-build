@@ -31,6 +31,14 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/jev-build" \
             CODE_SIGNING_ALLOWED=NO build
 
+      - name: Test the tone import file picker on iPhone Simulator
+        run: |
+          device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) for x in d[k] if x.get("isAvailable") and x["name"].startswith("iPhone")))')"
+          xcodebuild -project JevJarvis.xcodeproj -scheme JevJarvis \
+            -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/jev-simulator" \
+            -only-testing:JevJarvisUITests/AutoLaunchTests/testToneImportOpensFilePickerAndCanCancel test
+
       - name: Package the app and both extensions
         run: |
           mkdir -p "$RUNNER_TEMP/jev-ipa/Payload" dist

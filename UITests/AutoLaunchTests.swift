@@ -46,6 +46,26 @@ final class AutoLaunchTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    func testToneImportOpensFilePickerAndCanCancel() {
+        let app = XCUIApplication()
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(tabBar.waitForExistence(timeout: 15))
+        let tonesTab = tabBar.buttons["话术"].exists ? tabBar.buttons["话术"] : tabBar.buttons["Tones"]
+        XCTAssertTrue(tonesTab.exists)
+        tonesTab.tap()
+
+        let importButton = app.buttons["importTonesButton"]
+        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
+        importButton.tap()
+
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "取消"])).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10))
+        cancel.tap()
+        XCTAssertTrue(importButton.waitForExistence(timeout: 5))
+    }
+
     // MARK: - 场景3:键盘扩展冷启动(审核必测路径)
 
     func testKeyboardExtensionLaunch() throws {

@@ -1,9 +1,13 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 话术页：3 个槽位选语气 + 自定义话术。与 macOS 版悬浮窗下拉同语义。
 struct TonesView: View {
     @EnvironmentObject private var store: ConfigStore
     @State private var showAdd = false
+    @State private var showImport = false
+    @State private var showImportResult = false
+    @State private var importMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -14,6 +18,12 @@ struct TonesView: View {
             }
             .navigationTitle(jevLocalized(store.language, zh: "话术", en: "Tones"))
             .sheet(isPresented: $showAdd) { AddToneView() }
+            .fileImporter(isPresented: $showImport, allowedContentTypes: [.json], onCompletion: importTones)
+            .alert(jevLocalized(store.language, zh: "导入话术", en: "Import tones"), isPresented: $showImportResult) {
+                Button(jevLocalized(store.language, zh: "好", en: "OK"), role: .cancel) {}
+            } message: {
+                Text(importMessage)
+            }
         }
     }
 
@@ -73,11 +83,43 @@ struct TonesView: View {
             } label: {
                 Label(jevLocalized(store.language, zh: "添加自定义话术", en: "Add custom tone"), systemImage: "plus")
             }
+            Button {
+                showImport = true
+            } label: {
+                Label(jevLocalized(store.language, zh: "导入话术", en: "Import tones"), systemImage: "square.and.arrow.down")
+            }
+            .accessibilityIdentifier("importTonesButton")
         } header: {
             Text(jevLocalized(store.language, zh: "自定义话术", en: "Custom tones"))
         } footer: {
             Text(jevLocalized(store.language, zh: "说明写清「什么语气 + 别变成什么」最管用（同 macOS 版 JEV_TONES 的建议）。同名覆盖内置。", en: "Describe the tone and what to avoid. A custom tone with the same name overrides a built-in one."))
         }
+    }
+
+    private func importTones(_ result: Result<URL, Error>) {
+        do {
+            let url = try result.get()
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let incoming = try JSONDecoder().decode(ImportedTones.self, from: data).validated()
+            store.reloadIfChanged()
+            let catalog = store.toneCatalog
+            let additions = incoming.filter { catalog[$0.key] == nil }
+            if !additions.isEmpty {
+                store.config.customTones.merge(additions) { existing, _ in existing }
+            }
+            let kept = incoming.count - additions.count
+            importMessage = jevLocalized(store.language,
+                zh: "已导入 \(additions.count) 条话术。已保留 \(kept) 条同名话术。",
+                en: "Imported \(additions.count) tones and kept \(kept) existing tones with matching names.")
+        } catch {
+            importMessage = jevLocalized(store.language,
+                zh: "无法读取这份话术文件。请选择有效的 Jev 话术 JSON。",
+                en: "Could not read this file. Choose a valid Jev tones JSON file.")
+        }
+        showImportResult = true
     }
 
     private var previewSection: some View {
@@ -90,6 +132,26 @@ struct TonesView: View {
                 }
             }
         }
+    }
+}
+
+private struct ImportedTones: Decodable {
+    let customTones: [String: String]
+
+    private enum ValidationError: Error { case invalidTone }
+
+    func validated() throws -> [String: String] {
+        var result: [String: String] = [:]
+        for (name, description) in customTones {
+            let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty, key != NONE_LABEL, !text.isEmpty, result[key] == nil else {
+                throw ValidationError.invalidTone
+            }
+            result[key] = text
+        }
+        guard !result.isEmpty else { throw ValidationError.invalidTone }
+        return result
     }
 }
 
